@@ -16,6 +16,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"time"
 
@@ -46,6 +47,19 @@ func Discover(home string) []Source {
 		}
 	}
 	h := func(rel ...string) string { return filepath.Join(append([]string{home}, rel...)...) }
+	if runtime.GOOS == "darwin" {
+		// Safari's history is protected by macOS and is not read.
+		base := "Library/Application Support/"
+		add("Firefox", "firefox", h(base+"Firefox/Profiles/*/places.sqlite"))
+		add("Zen", "firefox", h(base+"zen/Profiles/*/places.sqlite"))
+		for _, c := range []struct{ name, dir string }{
+			{"Google Chrome", "Google/Chrome"}, {"Chromium", "Chromium"}, {"Brave", "BraveSoftware/Brave-Browser"},
+			{"Vivaldi", "Vivaldi"}, {"Microsoft Edge", "Microsoft Edge"}, {"Arc", "Arc/User Data"},
+		} {
+			add(c.name, "chromium", h(base+c.dir, "Default", "History"), h(base+c.dir, "Profile *", "History"))
+		}
+		return out
+	}
 	add("Firefox", "firefox",
 		h(".mozilla/firefox/*/places.sqlite"),
 		h("snap/firefox/common/.mozilla/firefox/*/places.sqlite"),

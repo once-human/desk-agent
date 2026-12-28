@@ -20,6 +20,7 @@ import (
 func newSender(t *testing.T, url string, key func() (string, error)) *Sender {
 	t.Helper()
 	q := queue.New(filepath.Join(t.TempDir(), "q.jsonl"))
+	q.MaxAge = 100 * 365 * 24 * time.Hour // the samples below have fixed dates
 	return New(url, "test", key, q, slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
 

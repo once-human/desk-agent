@@ -195,7 +195,7 @@ func cmdScanApps(args []string) error {
 		return fmt.Errorf("your current %s has a problem, fix it first: %w", cfg.AppsFile, err)
 	}
 	home, _ := os.UserHomeDir()
-	props := scan.ProposeApps(counts, known, existing, scan.LoadDesktops(scan.DesktopDirs(home)))
+	props := scan.ProposeApps(counts, known, existing, installedApps(home, counts))
 	if *asJSON {
 		if props == nil {
 			props = []scan.AppProposal{}

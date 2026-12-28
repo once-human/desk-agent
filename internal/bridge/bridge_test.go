@@ -37,7 +37,7 @@ func TestDecode(t *testing.T) {
 	for _, in := range []string{
 		`{"b":"firefox","h":"a.com","yt":false,"title":"My secret doc"}`,
 		`{"b":"firefox","h":"a.com","yt":false,"url":"https://a.com/x"}`,
-		`{"b":"safari","h":"a.com","yt":false}`,
+		`{"b":"netscape","h":"a.com","yt":false}`,
 		`not json`,
 		``,
 	} {
@@ -189,5 +189,26 @@ func TestOversizedLineHangsUp(t *testing.T) {
 	case <-done:
 	case <-time.After(2 * time.Second):
 		t.Fatal("server did not hang up on an oversized line")
+	}
+}
+
+// Safari opens a connection per message, so its report outlives the
+// connection but not the TTL.
+func TestSafariReportOutlivesItsConnection(t *testing.T) {
+	now := time.Now()
+	s := NewServer(nil)
+	s.Now = func() time.Time { return now }
+	c := &fakeConn{}
+	s.update(c, Wire{Browser: "safari", Host: "github.com"})
+	s.drop(c)
+	if h, ok := s.Host("com.apple.safari"); !ok || h != "github.com" {
+		t.Fatalf("got %q %v", h, ok)
+	}
+	if _, ok := s.Host("com.google.chrome"); ok {
+		t.Fatal("Safari's site reported for Chrome")
+	}
+	now = now.Add(TTL + time.Second)
+	if _, ok := s.Host("com.apple.safari"); ok || len(s.Connected()) != 0 {
+		t.Fatal("stale Safari report still used")
 	}
 }

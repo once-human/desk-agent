@@ -8,12 +8,18 @@ import (
 	"strings"
 )
 
+// Skip, when set, names directories that must not be looked into at all.
+var Skip func(dir string) bool
+
 // Name returns the basename of the git top-level directory containing dir,
 // or "" if dir is not inside a repository. Linked worktrees report the main
 // repository's name. A repository rooted at $HOME (a dotfiles repo) is
 // ignored, since its name would be the username.
 func Name(dir string) string {
 	if dir == "" || !filepath.IsAbs(dir) {
+		return ""
+	}
+	if Skip != nil && Skip(filepath.Clean(dir)) {
 		return ""
 	}
 	home, _ := os.UserHomeDir()

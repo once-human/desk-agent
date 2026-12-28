@@ -13,6 +13,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")"
+[ "$(uname)" = Darwin ] && exec mac/install.sh "$@"
 REPO_DIR="$(pwd)"
 PREFIX="${PREFIX:-$HOME/.local}"
 BIN_DIR="$PREFIX/bin"

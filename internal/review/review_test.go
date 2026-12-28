@@ -52,7 +52,7 @@ func TestEditLoopsUntilValid(t *testing.T) {
 	counter := filepath.Join(t.TempDir(), "n")
 	// first run breaks the file, second run fixes it
 	ed := script(t, `n=$(cat `+counter+` 2>/dev/null || echo 0); n=$((n+1)); echo $n > `+counter+`
-if [ "$n" = 1 ]; then echo BROKEN >> "$1"; else sed -i 's/BROKEN//' "$1"; fi`)
+if [ "$n" = 1 ]; then echo BROKEN >> "$1"; else sed 's/BROKEN//' "$1" > "$1.t"; cat "$1.t" > "$1"; rm "$1.t"; fi`)
 	var out bytes.Buffer
 	if err := Edit(dest, "ok\n", validNonEmpty, Options{Editor: ed, In: strings.NewReader("y\n"), Out: &out}); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())

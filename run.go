@@ -7,13 +7,13 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
+	"runtime"
 	"runtime/debug"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/once-human/desk-agent/internal/adult"
-	"github.com/once-human/desk-agent/internal/battery"
 	"github.com/once-human/desk-agent/internal/bridge"
 	"github.com/once-human/desk-agent/internal/catalog"
 	"github.com/once-human/desk-agent/internal/claude"
@@ -24,23 +24,25 @@ import (
 	"github.com/once-human/desk-agent/internal/hypr"
 	"github.com/once-human/desk-agent/internal/idle"
 	"github.com/once-human/desk-agent/internal/logind"
-	"github.com/once-human/desk-agent/internal/mic"
-	"github.com/once-human/desk-agent/internal/mpris"
 	"github.com/once-human/desk-agent/internal/paths"
-	"github.com/once-human/desk-agent/internal/proctree"
 	"github.com/once-human/desk-agent/internal/queue"
 	"github.com/once-human/desk-agent/internal/sample"
 	"github.com/once-human/desk-agent/internal/seenapps"
 	"github.com/once-human/desk-agent/internal/sender"
 	"github.com/once-human/desk-agent/internal/site"
-	"github.com/once-human/desk-agent/internal/sysstat"
 )
 
 // realtimeMax is how long push_mode = "realtime" stays on before the agent
 // switches it back to "default".
 const realtimeMax = 2 * time.Hour
 
-// cmdRun is what the systemd service executes.
+// mediaWatcher follows what's playing on this machine.
+type mediaWatcher interface {
+	Run(ctx context.Context) error
+	SetYouTubeAudible(bool)
+}
+
+// cmdRun is what the background service executes.
 func cmdRun(ctx context.Context) error {
 	// A small, long-lived process: collect garbage sooner and keep the heap
 	// near 32 MB so resident memory stays low.
@@ -94,9 +96,9 @@ func cmdRun(ctx context.Context) error {
 	go snd.Run(ctx)
 
 	eng := engine.New(cfg, apps0, snd, log)
-	eng.ReadBattery = battery.Read
-	eng.ReadSys = sysstat.New().Read
-	eng.MicInUse = mic.InUse
+	eng.ReadBattery = readBattery
+	eng.ReadSys = newSysReader()
+	eng.MicInUse = micInUse
 	if control.PausedFlag() {
 		eng.SetPaused(true)
 		log.Info("starting paused (flag file present)")
@@ -203,7 +205,7 @@ func cmdRun(ctx context.Context) error {
 		if cat != "terminal" && cat != "editor" && cat != "ide" {
 			return ""
 		}
-		return proctree.Proc{}.RepoFor(f.PID, cat != "terminal")
+		return repoFor(f, cat != "terminal")
 	}
 
 	// Browser site: the extension reports a hostname; it is only used while a
@@ -225,7 +227,7 @@ func cmdRun(ctx context.Context) error {
 
 	// Never let an adult site or brand appear in a native player's track text.
 	setMedia := func(m *sample.Media) { eng.SetMedia(ad.Load().ScrubMedia(m)) }
-	mw := mpris.NewWatcher(apps0, log, setMedia)
+	mw := newMedia(apps0, log, setMedia)
 	br.OnChange = func() {
 		refreshSite()
 		mw.SetYouTubeAudible(br.YouTubeAudible())
@@ -235,6 +237,14 @@ func cmdRun(ctx context.Context) error {
 			log.Warn("browser bridge unavailable; sites will not be reported", "err", err)
 		}
 	}()
+
+	if runtime.GOOS == "darwin" {
+		go func() {
+			if err := br.RunFile(ctx, paths.SafariReport()); err != nil {
+				log.Warn("Safari reports unavailable", "err", err)
+			}
+		}()
+	}
 
 	go func() {
 		if err := control.Serve(ctx, log, h); err != nil {
@@ -260,7 +270,7 @@ func cmdRun(ctx context.Context) error {
 		eng.SetFocusRepo(resolveRepo(eng.Focus()))
 		refreshSite()
 	}
-	go hypr.Watch(ctx, log, func(f hypr.Focus) {
+	go watchFocus(ctx, log, func(f hypr.Focus) {
 		seen.Note(f.Class)
 		eng.SetFocusAndRepo(f, resolveRepo(f))
 		refreshSite()
@@ -285,7 +295,7 @@ func cmdRun(ctx context.Context) error {
 		th := idle.Thresholds(time.Duration(cfg.ActiveWindowS) * time.Second)
 		wait := 5 * time.Second
 		for ctx.Err() == nil {
-			err := idle.Watch(ctx, log, th, eng.IdleReady, eng.IdleEvent)
+			err := watchIdle(ctx, log, th, eng.IdleReady, eng.IdleEvent)
 			eng.IdleLost()
 			if ctx.Err() != nil {
 				return
@@ -307,19 +317,19 @@ func cmdRun(ctx context.Context) error {
 	}()
 
 	go func() {
-		err := logind.Run(ctx, log, logind.Events{
+		err := watchPower(ctx, log, logind.Events{
 			OnSleep:    eng.Sleep,
 			OnResume:   eng.Resume,
 			OnShutdown: eng.Shutdown,
 			OnLid:      eng.SetLid,
 		})
 		if err != nil && ctx.Err() == nil {
-			log.Warn("logind unavailable: no suspend/lid/shutdown handling", "err", err)
+			log.Warn("power events unavailable: no suspend/lid/shutdown handling", "err", err)
 		}
 	}()
 
 	log.Info("desk-agent running", "version", version, "endpoint", cfg.Endpoint, "interval_s", cfg.IntervalS, "private", cfg.Private)
-	eng.Run(ctx)
+	runMain(func() { eng.Run(ctx) })
 	return nil
 }
 

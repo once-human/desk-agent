@@ -4,6 +4,7 @@ package paths
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
 const app = "desk-agent"
@@ -33,9 +34,14 @@ func DataDir() string { return filepath.Join(xdg("XDG_DATA_HOME", ".local/share"
 
 // RuntimeDir is $XDG_RUNTIME_DIR/desk-agent. It is per-user and mode 0700 on
 // systemd systems, which is why the control and extension sockets live here.
+// macOS has no such directory, and $TMPDIR differs between the agent and the
+// programs that call it (Claude Code sets its own), so it goes in StateDir.
 func RuntimeDir() string {
 	if v := os.Getenv("XDG_RUNTIME_DIR"); v != "" {
 		return filepath.Join(v, app)
+	}
+	if runtime.GOOS == "darwin" {
+		return filepath.Join(StateDir(), "run")
 	}
 	return filepath.Join(os.TempDir(), app+"-"+itoa(os.Getuid()))
 }
@@ -49,7 +55,11 @@ func PausedFile() string { return filepath.Join(StateDir(), "paused") }
 
 func CtlSocket() string     { return filepath.Join(RuntimeDir(), "ctl.sock") }
 func BrowserSocket() string { return filepath.Join(RuntimeDir(), "browser.sock") }
-func ClaudeState() string   { return filepath.Join(RuntimeDir(), "claude.json") }
+
+// SafariReport is where the sandboxed Safari extension leaves its latest report.
+// It has a folder of its own, the only one the extension can write to.
+func SafariReport() string { return filepath.Join(RuntimeDir(), "safari", "report.json") }
+func ClaudeState() string  { return filepath.Join(RuntimeDir(), "claude.json") }
 
 func itoa(n int) string {
 	if n == 0 {

@@ -9,6 +9,19 @@ permissions:
   contents: read
 
 jobs:
+  mac:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./... && go test -count=1 ./...
+      - name: real agent against a fake site
+        run: go build -o bin/desk-agent . && python3 test/e2e/mac_smoke.py
+      - name: app and Safari extension build
+        run: ./install.sh --no-service --no-hooks --no-browser && codesign --verify --deep "$HOME/Applications/Desk Agent.app"
+
   test:
     runs-on: ubuntu-latest
     steps:

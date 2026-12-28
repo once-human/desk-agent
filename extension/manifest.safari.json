@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Desk Agent",
+  "description": "Tells your own desk-agent which site (host name only) you are on. Nothing leaves your computer from here.",
+  "version": "0.1.0",
+  "permissions": ["tabs", "nativeMessaging", "alarms"],
+  "host_permissions": ["*://*/*"],
+  "background": { "scripts": ["background.js"], "persistent": false },
+  "icons": { "128": "icon.png" }
+}

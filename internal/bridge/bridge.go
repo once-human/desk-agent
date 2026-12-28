@@ -4,7 +4,7 @@
 // stdio); each native-host process forwards validated one-line JSON messages
 // to this unix socket. A message carries only:
 //
-//	{"b":"firefox|chromium","h":"<hostname or empty>","yt":<bool>}
+//	{"b":"firefox|chromium|safari","h":"<hostname or empty>","yt":<bool>}
 //
 // h is the hostname of the active tab of the focused, non-private browser
 // window (empty when there is nothing to report); yt says whether a
@@ -22,10 +22,12 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/once-human/desk-agent/internal/filewatch"
 	"github.com/once-human/desk-agent/internal/hostname"
 	"github.com/once-human/desk-agent/internal/paths"
 )
@@ -55,7 +57,7 @@ func Decode(line []byte) (Wire, error) {
 	if err := dec.Decode(&w); err != nil {
 		return Wire{}, err
 	}
-	if w.Browser != "firefox" && w.Browser != "chromium" {
+	if w.Browser != "firefox" && w.Browser != "chromium" && w.Browser != "safari" {
 		return Wire{}, errors.New("unknown browser family")
 	}
 	if w.Host != "" {
@@ -77,6 +79,9 @@ func Family(class string) string {
 			return "firefox"
 		}
 	}
+	if strings.Contains(c, "safari") {
+		return "safari"
+	}
 	return "chromium"
 }
 
@@ -92,15 +97,22 @@ type Server struct {
 	OnChange func() // called (without locks held) when the view may have changed
 
 	mu    sync.Mutex
-	conns map[net.Conn]*report
+	conns map[any]*report // by net.Conn, or oneShot
 }
 
+// oneShot files Safari's reports, which arrive one at a time with no connection
+// behind them. Only TTL ends one.
+type oneShot struct{}
+
 func NewServer(log *slog.Logger) *Server {
-	return &Server{Log: log, Now: time.Now, conns: map[net.Conn]*report{}}
+	return &Server{Log: log, Now: time.Now, conns: map[any]*report{}}
 }
 
 // Update feeds a report in directly (used by tests and by serveConn).
-func (s *Server) update(c net.Conn, w Wire) {
+func (s *Server) update(c any, w Wire) {
+	if w.Browser == "safari" {
+		c = oneShot{}
+	}
 	s.mu.Lock()
 	prev := s.conns[c]
 	s.conns[c] = &report{w: w, at: s.Now()}
@@ -108,6 +120,36 @@ func (s *Server) update(c net.Conn, w Wire) {
 	s.mu.Unlock()
 	if changed && s.OnChange != nil {
 		s.OnChange()
+	}
+}
+
+// RunFile takes Safari's reports from path until ctx ends. Its extension is
+// sandboxed and cannot reach the socket, so it replaces a small file instead.
+func (s *Server) RunFile(ctx context.Context, path string) error {
+	if err := paths.EnsureDir(filepath.Dir(path)); err != nil {
+		return err
+	}
+	events, stop, err := filewatch.Watch(path)
+	if err != nil {
+		return err
+	}
+	defer stop()
+	for {
+		if st, err := os.Stat(path); err == nil && st.Size() <= MaxLine && s.Now().Sub(st.ModTime()) < TTL {
+			if b, err := os.ReadFile(path); err == nil {
+				if w, err := Decode(b); err == nil && w.Browser == "safari" {
+					s.update(nil, w)
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case _, ok := <-events:
+			if !ok {
+				return os.ErrClosed
+			}
+		}
 	}
 }
 
@@ -164,7 +206,10 @@ func (s *Server) Connected() []string {
 	defer s.mu.Unlock()
 	seen := map[string]bool{}
 	var out []string
-	for _, r := range s.conns {
+	for k, r := range s.conns {
+		if _, once := k.(oneShot); once && s.Now().Sub(r.at) > TTL {
+			continue
+		}
 		if !seen[r.w.Browser] {
 			seen[r.w.Browser] = true
 			out = append(out, r.w.Browser)

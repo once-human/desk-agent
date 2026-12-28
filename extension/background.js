@@ -13,6 +13,9 @@
 
 const api = globalThis.browser ?? globalThis.chrome;
 const HOST = "desk_agent";
+// Safari has no native host program: messages go to the Desk Agent app's own
+// extension, one at a time, and it hands them to the agent.
+const SAFARI = api.runtime.getURL("").startsWith("safari-web-extension:");
 
 const YOUTUBE = new Set([
   "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com",
@@ -67,6 +70,10 @@ function connect() {
 }
 
 async function send() {
+  if (SAFARI) {
+    try { await api.runtime.sendNativeMessage(HOST, await snapshot()); } catch (_) { /* the next tick tries again */ }
+    return;
+  }
   const p = connect();
   if (!p) return;
   try {

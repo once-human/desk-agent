@@ -47,7 +47,7 @@ var version = "0.1.0"
 const usage = `desk-agent ` + "%s" + `
 
 Usage:
-  desk-agent run             run the agent (what the systemd service does)
+  desk-agent run             run the agent (what the background service does)
   desk-agent doctor [--json] check every signal source and print what works
   desk-agent init            create ~/.config/desk-agent with a default config
   desk-agent set-key         store the site key (reads stdin, mode 600)
@@ -61,7 +61,7 @@ Usage:
   desk-agent install-hooks   add Claude Code hooks to ~/.claude/settings.json (merges)
   desk-agent uninstall-hooks remove only the hooks desk-agent added
   desk-agent scan-history    propose sites.toml from browser history, then open it to review
-  desk-agent scan-apps       propose apps.toml from .desktop files of apps you used
+  desk-agent scan-apps       propose apps.toml from the apps you used
   desk-agent fetch-blocklist download a community adult-site blocklist once (optional)
   desk-agent install-native-host    let the browser extension reach the agent
   desk-agent uninstall-native-host  remove those manifests
@@ -70,6 +70,7 @@ Usage:
 
 func main() {
 	doctor.UserAgent = "desk-agent/" + version
+	setupPlatform()
 	args := os.Args[1:]
 	if len(args) == 0 {
 		fmt.Printf(usage, version)

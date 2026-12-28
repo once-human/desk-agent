@@ -19,7 +19,7 @@ type Entry struct {
 	Category string `toml:"category"`
 }
 
-// Apps resolves Hyprland window classes.
+// Apps resolves app ids: Hyprland window classes, or macOS bundle ids.
 type Apps struct {
 	m map[string]Entry
 }
@@ -63,6 +63,24 @@ var seedApps = map[string]Entry{
 	// this agent's own settings app, and system tools
 	"in.onkaryaglewad.deskagent": {"desk-agent", "tool"}, "pavucontrol": {"Sound settings", "tool"},
 	"org.pulseaudio.pavucontrol": {"Sound settings", "tool"}, "nwg-look": {"Settings", "tool"}, "btop": {"btop", "tool"},
+	// macOS bundle ids, lower-cased like every class
+	"com.apple.terminal": {"Terminal", "terminal"}, "com.googlecode.iterm2": {"iTerm", "terminal"},
+	"com.microsoft.vscode": {"VS Code", "editor"}, "com.apple.dt.xcode": {"Xcode", "ide"}, "com.apple.textedit": {"TextEdit", "editor"},
+	"com.google.android.studio": {"Android Studio", "ide"}, "com.todesktop.230313mzl4w4u92": {"Cursor", "editor"},
+	"com.apple.safari": {"Safari", "browser"}, "com.google.chrome": {"Chrome", "browser"}, "company.thebrowser.browser": {"Arc", "browser"},
+	"com.brave.browser": {"Brave", "browser"}, "com.microsoft.edgemac": {"Edge", "browser"}, "app.zen-browser.zen": {"Zen", "browser"},
+	"net.whatsapp.whatsapp": {"WhatsApp", "chat"}, "ru.keepcoder.telegram": {"Telegram", "chat"}, "com.apple.mobilesms": {"Messages", "chat"},
+	"com.apple.facetime": {"FaceTime", "chat"}, "com.apple.mail": {"Mail", "chat"}, "com.hnc.discord": {"Discord", "chat"},
+	"com.tinyspeck.slackmacgap": {"Slack", "chat"}, "us.zoom.xos": {"Zoom", "chat"},
+	"com.figma.desktop": {"Figma", "design"}, "com.blackmagic-design.davinciresolve": {"DaVinci Resolve", "design"},
+	"com.blackmagic-design.davinciresolvelite": {"DaVinci Resolve", "design"},
+	"com.anthropic.claudefordesktop":           {"Claude", "ai"}, "com.openai.codex": {"ChatGPT", "ai"}, "com.openai.chat": {"ChatGPT", "ai"},
+	"com.apple.finder": {"Finder", "files"}, "com.apple.notes": {"Notes", "notes"}, "notion.id": {"Notion", "notes"},
+	"com.apple.music": {"Music", "media"}, "com.spotify.client": {"Spotify", "media"}, "com.apple.quicktimeplayerx": {"QuickTime", "media"},
+	"com.apple.photos": {"Photos", "media"}, "org.videolan.vlc": {"VLC", "media"},
+	"com.github.githubclient": {"GitHub Desktop", "tool"}, "com.apple.systempreferences": {"System Settings", "tool"},
+	"com.apple.screencontinuity": {"iPhone Mirroring", "tool"}, "com.apple.iphonesimulator": {"iOS Simulator", "tool"},
+	"com.apple.activitymonitor": {"Activity Monitor", "tool"},
 	// media
 	"mpv": {"mpv", "media"}, "vlc": {"VLC", "media"}, "spotify": {"Spotify", "media"}, "com.obsproject.studio": {"OBS", "media"},
 }
@@ -113,8 +131,17 @@ func (a *Apps) Lookup(class string) Entry {
 	if e, ok := webApp(class); ok {
 		return e
 	}
+	if InstalledName != nil {
+		if n := InstalledName(class); n != "" {
+			return Entry{Name: n, Category: "other"}
+		}
+	}
 	return Entry{Name: Prettify(class), Category: "other"}
 }
+
+// InstalledName, when set, asks the system what an app it doesn't know is
+// called. On macOS that is the name Finder shows, never a window title.
+var InstalledName func(id string) string
 
 // webApp resolves a browser web-app window class through the site catalog,
 // so an installed WhatsApp Web reads as WhatsApp, a chat app.

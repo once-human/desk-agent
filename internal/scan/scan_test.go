@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -174,13 +175,25 @@ func TestDiscover(t *testing.T) {
 		os.MkdirAll(filepath.Dir(p), 0o755)
 		os.WriteFile(p, []byte("x"), 0o644)
 	}
-	touch(".mozilla/firefox/abc.default-release/places.sqlite")
-	touch(".mozilla/firefox/def.dev-edition/places.sqlite")
-	touch(".zen/xyz.Default/places.sqlite")
-	touch(".config/chromium/Default/History")
-	touch(".config/chromium/Profile 2/History")
-	touch(".config/BraveSoftware/Brave-Browser/Default/History")
-	touch(".config/google-chrome/Default/Cookies") // not a history file
+	files := []string{
+		".mozilla/firefox/abc.default-release/places.sqlite", ".mozilla/firefox/def.dev-edition/places.sqlite",
+		".zen/xyz.Default/places.sqlite", ".config/chromium/Default/History", ".config/chromium/Profile 2/History",
+		".config/BraveSoftware/Brave-Browser/Default/History",
+		".config/google-chrome/Default/Cookies", // not a history file
+	}
+	if runtime.GOOS == "darwin" {
+		files = []string{
+			"Firefox/Profiles/abc.default-release/places.sqlite", "Firefox/Profiles/def.dev-edition/places.sqlite",
+			"zen/Profiles/xyz.Default/places.sqlite", "Chromium/Default/History", "Chromium/Profile 2/History",
+			"BraveSoftware/Brave-Browser/Default/History", "Google/Chrome/Default/Cookies",
+		}
+	}
+	for _, f := range files {
+		if runtime.GOOS == "darwin" {
+			f = "Library/Application Support/" + f
+		}
+		touch(f)
+	}
 	got := Discover(home)
 	byBrowser := map[string]int{}
 	for _, s := range got {

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -73,8 +74,13 @@ func TestFirefoxIDMatchesManifest(t *testing.T) {
 func TestInstallOnlyForInstalledBrowsersAndRemove(t *testing.T) {
 	home := t.TempDir()
 	data := filepath.Join(home, ".local/share/desk-agent")
-	os.MkdirAll(filepath.Join(home, ".mozilla"), 0o755)
-	os.MkdirAll(filepath.Join(home, ".config/chromium"), 0o755)
+	firefox, chromium, chrome := ".mozilla", ".config/chromium", ".config/google-chrome"
+	if runtime.GOOS == "darwin" {
+		base := "Library/Application Support/"
+		firefox, chromium, chrome = base+"Firefox", base+"Chromium", base+"Google/Chrome"
+	}
+	os.MkdirAll(filepath.Join(home, firefox), 0o755)
+	os.MkdirAll(filepath.Join(home, chromium), 0o755)
 
 	written, err := Install(home, data, "/usr/local/bin/desk-agent", false)
 	if err != nil {
@@ -88,7 +94,7 @@ func TestInstallOnlyForInstalledBrowsersAndRemove(t *testing.T) {
 			t.Errorf("%s missing", p)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(home, ".config/google-chrome")); err == nil {
+	if _, err := os.Stat(filepath.Join(home, chrome)); err == nil {
 		t.Error("created a directory for an uninstalled browser")
 	}
 	// idempotent

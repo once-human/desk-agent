@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -31,6 +32,9 @@ type Target struct {
 
 // Targets lists the known per-user manifest locations under home.
 func Targets(home string) []Target {
+	if runtime.GOOS == "darwin" {
+		return macTargets(home)
+	}
 	ff := func(name, dot string) Target {
 		return Target{name, "firefox", filepath.Join(home, dot, "native-messaging-hosts"), filepath.Join(home, dot)}
 	}
@@ -49,6 +53,26 @@ func Targets(home string) []Target {
 		cr("Vivaldi", "vivaldi"),
 		cr("Microsoft Edge", "microsoft-edge"),
 		cr("Thorium", "thorium"),
+	}
+}
+
+// macTargets are the same browsers on macOS. Safari is not here: its extension
+// ships inside the Desk Agent app and talks to the agent directly.
+func macTargets(home string) []Target {
+	base := filepath.Join(home, "Library/Application Support")
+	cr := func(name, rel string) Target {
+		p := filepath.Join(base, rel)
+		return Target{name, "chromium", filepath.Join(p, "NativeMessagingHosts"), p}
+	}
+	return []Target{
+		{"Firefox", "firefox", filepath.Join(base, "Mozilla/NativeMessagingHosts"), filepath.Join(base, "Firefox")},
+		{"Zen", "firefox", filepath.Join(base, "Mozilla/NativeMessagingHosts"), filepath.Join(base, "zen")},
+		cr("Google Chrome", "Google/Chrome"),
+		cr("Chromium", "Chromium"),
+		cr("Brave", "BraveSoftware/Brave-Browser"),
+		cr("Vivaldi", "Vivaldi"),
+		cr("Microsoft Edge", "Microsoft Edge"),
+		cr("Arc", "Arc/User Data"),
 	}
 }
 

@@ -14,7 +14,8 @@ point of the project.
 
 ## The stack in one line
 
-One static Go binary (`CGO_ENABLED=0`), run as a systemd user service, listens to
+It runs on Arch Linux with Hyprland and on macOS 15 or later; see [macOS](#macos) for what differs there.
+On Linux: one static Go binary (`CGO_ENABLED=0`), run as a systemd user service, listens to
 Hyprland, the Wayland idle protocol, logind, MPRIS and Claude Code hooks, and `POST`s a
 tiny JSON sample to `https://www.onkaryaglewad.in/api/ingest/desk`, which the site serves
 back at `/api/desk`. A small browser extension adds the current site's hostname.
@@ -116,6 +117,41 @@ desk-agent doctor
 
 It tests every signal source and says what works. It prints the focused app *class* only,
 never a title.
+
+## macOS
+
+You need Go (`brew install go`) and Xcode's command line tools. Then:
+
+```sh
+git clone https://github.com/once-human/desk-agent
+cd desk-agent
+./install.sh
+```
+
+The same installer notices it is on a Mac. It installs the agent as a login service, the Claude Code
+hooks, the Chrome-family bridge, and **Desk Agent**, a small native app in `~/Applications` with the
+same pages as the Linux one: Live, Privacy, Library and Health. Paste the site key in Health.
+
+| Signal | Source on macOS |
+|---|---|
+| Focus | The active app's bundle id. Window titles need a permission the agent never asks for |
+| Idle | Time since the last input, checked every few seconds |
+| Sleep, shutdown, lid | macOS notifications. A closed lid with another screen connected counts as being there |
+| Music | The track changes Music and Spotify announce |
+| YouTube | The browser extension only, so there is no video count |
+| Microphone | Core Audio's list of apps that are recording. No audio is read |
+| Repo | The newest shell under the terminal or editor; for VS Code, also its last active window |
+
+The agent asks for no macOS permissions. Repos in Desktop, Documents and Downloads are not reported,
+because looking there would need one.
+
+**Safari.** The extension is inside the Desk Agent app. In Safari, open Settings > Extensions, turn on
+Desk Agent and allow it on every website. Safari only tells an extension which site is open if it is
+allowed there; the extension still passes on nothing but the host name. Leave it off in Private Browsing.
+
+**Known limits.** A song already playing when the agent starts shows up from the next track or pause.
+Xcode and Android Studio projects are not detected. `scan-history` cannot read Safari's history, which
+macOS protects.
 
 ### The app (GTK4 + libadwaita)
 
